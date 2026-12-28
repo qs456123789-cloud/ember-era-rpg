@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>末日村落：幸存者 | 丧尸生存 RPG</title>
+  <style>
+    :root {
+      --bg-void: #12100d;
+      --panel-bg: rgba(19, 16, 13, 0.88);
+      --panel-border: rgba(212, 162, 102, 0.42);
+      --amber: #e29547;
+      --danger: #e24a3e;
+      --poison: #58d968;
+      --water: #48b8ff;
+      --sanity: #b688ff;
+      --food: #f0a848;
+      --text-main: #f3eae0;
+      --text-muted: #a69a8d;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-void); color: var(--text-main);
+      font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    canvas#gameCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+
+    /* HUD */
+    #hud {
+      position: absolute; inset: 0; pointer-events: none; display: none;
+      flex-direction: column; justify-content: space-between; padding: 10px 12px; z-index: 10;
+    }
+    .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+    .hud-card {
+      background: var(--panel-bg); border: 1px solid var(--panel-border);
+      border-radius: 10px; padding: 8px 10px; backdrop-filter: blur(7px);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+    }
+
+    .status-panel { display: flex; align-items: center; gap: 10px; min-width: 280px; max-width: 360px; }
+    .avatar-box {
+      width: 56px; height: 56px; border-radius: 8px; overflow: hidden;
+      border: 2px solid var(--amber); flex-shrink: 0; background: #1e1915;
+    }
+    .avatar-box img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+
+    .bars-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+    .bar-item { display: flex; flex-direction: column; gap: 2px; }
+    .bar-lbl { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; color: #ddd2c6; }
+    .bar-track { height: 7px; background: rgba(255,255,255,0.1); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.15s ease-out; }
+    .f-hp { background: linear-gradient(90deg, #b82b24, #ef5c50); }
+    .f-sp { background: linear-gradient(90deg, #754ec4, #b688ff); }
+    .f-food { background: linear-gradient(90deg, #b8741e, #f2b449); }
+    .f-water { background: linear-gradient(90deg, #1d76b8, #48b8ff); }
+
+    .attr-strip {
+      display: flex; gap: 10px; margin-top: 5px; font-size: 11px; color: #d6c8b8;
+      border-top: 1px solid rgba(255,255,255,0.08); padding-top: 4px;
+    }
+    .attr-strip b { color: #ffd49c; }
+
+    /* Center Clock, Safe House Status & Stage Goal */
+    .clock-card { text-align: center; min-width: 220px; }
+    .day-time { font-size: 13.5px; font-weight: 800; color: #ffe0ad; letter-spacing: 0.3px; }
+    .zone-badge {
+      display: inline-block; margin-top: 3px; font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .zone-safe { background: rgba(88, 217, 104, 0.2); color: #7ef08c; border: 1px solid rgba(88, 217, 104, 0.45); }
+    .zone-out { background: rgba(226, 74, 62, 0.2); color: #ff8c82; border: 1px solid rgba(226, 74, 62, 0.45); }
+    .house-dur { font-size: 10.5px; color: var(--text-muted); margin-top: 3px; }
+    .house-dur b { color: #ffd49c; }
+    .goal-line {
+      font-size: 11px; font-weight: 800; margin-top: 4px; padding-top: 4px;
+      border-top: 1px solid rgba(255,255,255,0.08); color: #ffcf82;
+    }
+    .goal-line.done { color: #7ef08c; }
+
+    .hud-right { display: flex; gap: 6px; pointer-events: auto; align-items: flex-start; }
+    .icon-btn {
+      background: var(--panel-bg); border: 1px solid var(--panel-border); color: var(--text-main);
+      border-radius: 8px; height: 36px; min-width: 36px; padding: 0 9px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .icon-btn:hover { background: rgba(226, 149, 71, 0.22); border-color: #ffd49c; }
+
+    /* Status Badges (Poison / Low Stats) */
+    #statusBadges {
+      display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; pointer-events: none;
+    }
+    .st-badge {
+      font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 6px;
+      background: rgba(18,14,12,0.88); border: 1px solid #fff;
+    }
+    .st-poison { color: #7cff8d; border-color: #58d968; }
+    .st-broken { color: #ff9c8a; border-color: #e24a3e; }
+    .st-portal { color: #8dffb0; border-color: #4be87e; }
+
+    /* Bottom Bar */
+    .hud-bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+    .quick-bar { display: flex; gap: 8px; margin: 0 auto; pointer-events: auto; flex-wrap: wrap; justify-content: center; }
+    .q-btn {
+      background: var(--panel-bg); border: 1px solid var(--panel-border); color: var(--text-main);
+      border-radius: 9px; padding: 8px 12px; font-size: 12px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .q-btn:hover { border-color: #ffd49c; background: rgba(45, 36, 26, 0.95); }
+    .q-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .q-btn.portal-go {
+      border-color: #4be87e; color: #b5ffcb;
+      background: rgba(24, 62, 36, 0.92);
+      box-shadow: 0 0 14px rgba(75, 232, 126, 0.35);
+      animation: pulseGlow 1.5s infinite;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 8px rgba(75, 232, 126, 0.3); }
+      50% { box-shadow: 0 0 18px rgba(75, 232, 126, 0.72); }
+    }
+    .equip-chip { font-size: 11px; color: #e2d8cd; background: rgba(255,255,255,0.06); padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); }
+    .equip-chip.broken { border-color: var(--danger); color: #ff9d94; }
+
+    .legend-tip { font-size: 11px; color: #cabfb2; text-shadow: 0 1px 3px #000; }
+
+    /* Mobile Touch Pad */
+    #touchPad {
+      position: absolute; left: 16px; bottom: 58px; width: 108px; height: 108px;
+      border-radius: 50%; background: rgba(18, 16, 13, 0.52); border: 1.5px solid rgba(226, 149, 71, 0.4);
+      pointer-events: auto; display: none; touch-action: none; z-index: 12;
+    }
+    #touchKnob {
+      position: absolute; left: 50%; top: 50%; width: 42px; height: 42px;
+      margin-left: -21px; margin-top: -21px; border-radius: 50%;
+      background: rgba(226, 149, 71, 0.78); border: 2px solid #ffe0b5; pointer-events: none;
+    }
+
+    #toast {
+      position: absolute; top: 104px; left: 50%; transform: translateX(-50%) translateY(-8px);
+      background: rgba(18, 15, 12, 0.94); border: 1px solid var(--amber); color: #ffe0ad;
+      padding: 6px 15px; border-radius: 8px; font-size: 12.5px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 25; white-space: nowrap;
+      max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Overlays */
+    .overlay {
+      position: absolute; inset: 0; background: rgba(10, 9, 7, 0.76);
+      backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
+      padding: 16px; z-index: 30;
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      width: min(560px, 100%); max-height: 92vh; overflow-y: auto;
+      background: linear-gradient(165deg, rgba(28, 22, 18, 0.97), rgba(16, 13, 10, 0.98));
+      border: 1px solid rgba(226, 149, 71, 0.5); border-radius: 14px;
+      padding: 22px 22px; box-shadow: 0 22px 60px rgba(0,0,0,0.75); text-align: center;
+    }
+    .kicker {
+      display: inline-block; font-size: 10.5px; letter-spacing: 2px; color: var(--amber);
+      border: 1px solid rgba(226,149,71,0.45); background: rgba(226,149,71,0.12);
+      padding: 2px 10px; border-radius: 999px; margin-bottom: 8px; font-weight: 800;
+    }
+    .modal h1 { margin: 0 0 8px; font-size: 30px; color: #ffdfb0; }
+    .modal h2 { margin: 0 0 6px; font-size: 22px; color: #ffdfb0; }
+    .modal p.sub { margin: 0 0 14px; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+
+    .rules-box {
+      text-align: left; font-size: 12px; color: #d6c8b8; line-height: 1.65;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; padding: 11px 14px; margin: 12px 0 18px;
+    }
+    .rules-box b { color: #ffd49c; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #e29547, #b5591d); color: #fff;
+      border: none; border-radius: 9px; padding: 11px 30px; font-size: 15px; font-weight: 800;
+      cursor: pointer; box-shadow: 0 6px 20px rgba(226, 149, 71, 0.35);
+    }
+    .btn-secondary {
+      background: rgba(255,255,255,0.08); color: var(--text-main);
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 9px;
+      padding: 9px 18px; font-size: 13.5px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Inventory Modal */
+    .inv-tabs { display: flex; gap: 6px; justify-content: center; margin: 10px 0 12px; flex-wrap: wrap; }
+    .inv-tab {
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+      color: var(--text-main); padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .inv-tab.active { background: rgba(226,149,71,0.25); border-color: var(--amber); color: #ffe0ad; }
+    .inv-list { display: flex; flex-direction: column; gap: 8px; text-align: left; max-height: 290px; overflow-y: auto; }
+    .inv-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 9px; padding: 9px 12px; font-size: 12.5px;
+    }
+    .rarity-white { border-left: 3px solid #e6e6e6; }
+    .rarity-green { border-left: 3px solid #4be87e; }
+    .rarity-blue  { border-left: 3px solid #4aa8ff; }
+    .rarity-purple{ border-left: 3px solid #b573ff; }
+    .rarity-yellow{ border-left: 3px solid #ffd447; }
+    .inv-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .use-btn {
+      background: rgba(226,149,71,0.22); border: 1px solid var(--amber); color: #ffe0ad;
+      border-radius: 7px; padding: 5px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .use-btn:hover { background: rgba(226,149,71,0.38); }
+
+    @media (max-width: 680px) {
+      .status-panel { min-width: 240px; width: 100%; }
+      .legend-tip { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div>
+        <div class="hud-top">
+          <div class="hud-card status-panel">
+            <div class="avatar-box">
+              <img id="hudAvatar" src="data:image/jpeg;base64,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" alt="幸存者" />
+            </div>
+            <div style="flex:1">
+              <div class="bars-grid">
+                <div class="bar-item">
+                  <div class="bar-lbl"><span>生命</span><span id="txtHp">100/100</span></div>
+                  <div class="bar-track"><div class="bar-fill f-hp" id="fillHp" style="width:100%"></div></div>
+                </div>
+                <div class="bar-item">
+                  <div class="bar-lbl"><span>精神</span><span id="txtSp">100/100</span></div>
+                  <div class="bar-track"><div class="bar-fill f-sp" id="fillSp" style="width:100%"></div></div>
+                </div>
+                <div class="bar-item">
+                  <div class="bar-lbl"><span>食物</span><span id="txtFood">100/100</span></div>
+                  <div class="bar-track"><div class="bar-fill f-food" id="fillFood" style="width:100%"></div></div>
+                </div>
+                <div class="bar-item">
+                  <div class="bar-lbl"><span>水分</span><span id="txtWater">100/100</span></div>
+                  <div class="bar-track"><div class="bar-fill f-water" id="fillWater" style="width:100%"></div></div>
+                </div>
+              </div>
+              <div class="attr-strip">
+                <span>攻 <b id="attrAtk">10</b></span>
+                <span>防 <b id="attrDef">10</b></span>
+                <span>敏 <b id="attrAgi">10</b></span>
+                <span>材料 <b id="attrMat">0</b></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-card clock-card">
+            <div class="day-time" id="txtClock">第 1 天 · 新手村 · 10:00</div>
+            <div class="zone-badge zone-safe" id="zoneBadge">安全屋内</div>
+            <div class="house-dur">房门耐久：<b id="txtDoorDur">20 / 20</b></div>
+            <div class="goal-line" id="txtGoal">第一关目标：击杀 0 / 30</div>
+          </div>
+
+          <div class="hud-right">
+            <button class="icon-btn" id="btnInv" title="背包 (B)">🎒 背包</button>
+            <button class="icon-btn" id="btnMute" title="音效">🔊</button>
+            <button class="icon-btn" id="btnPause" title="暂停 (P)">⏸</button>
+          </div>
+        </div>
+        <div id="statusBadges"></div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="equip-chip" id="equipChip">基础白色套装 · 防 10 · 耐久 10/10</div>
+        <div class="quick-bar">
+          <button class="q-btn" id="btnLoot">📦 [E] 搜集/交互</button>
+          <button class="q-btn" id="btnRepairDoor">🔧 修房门 (2材料)</button>
+          <button class="q-btn" id="btnRepairEquip">🛡 修白装 (2材料)</button>
+          <button class="q-btn portal-go" id="btnNextMap" style="display:none">➡ 前往下一地图：废弃公路</button>
+        </div>
+        <div class="legend-tip">WASD 移动 · 鼠标点击/J 攻击 · E 搜集/进出传送点 · B 背包</div>
+      </div>
+    </div>
+
+    <div id="touchPad"><div id="touchKnob"></div></div>
+    <div id="toast"></div>
+
+    <!-- Title Overlay -->
+    <div class="overlay" id="titleOverlay">
+      <div class="modal">
+        <div class="kicker">POST-APOCALYPTIC SURVIVAL</div>
+        <h1>末日村落：幸存者</h1>
+        <p class="sub">第三人称俯视视角 · 荒废新手村 & 废弃公路 · 生存 RPG</p>
+        <div class="rules-box">
+          <b>玩家初始</b>：攻击 10 · 防御 10（白装提供）· 敏捷 10 · 生命 100 · 精神 100 · 食物 100 · 水分 100<br>
+          <b>死亡规则</b>：生命、精神、食物、水分任意归 0 直接死亡<br>
+          <b>装备与中毒</b>：预留白/绿/蓝/紫/黄五阶（当前仅实装<b>基础白装</b>：防 10、耐久 10，每被击 -1 耐久，归 0 损坏）。无装备被丧尸攻击会<b>中毒（5 秒内每秒 -5 HP）</b><br>
+          <b>丧尸数值</b>：敏捷 5 · 生命 20 · 防御 5 · 攻击 10<br>
+          <b>安全屋与关卡</b>：无屋顶围墙安全区；仅在玩家<b>处于屋内</b>时房门每分钟耐久 -1。第一关清掉 <b>30 只丧尸</b>即可解锁东侧村口，探索下一张地图【废弃公路】！
+        </div>
+        <button class="btn-primary" id="btnStart">进入新手村</button>
+      </div>
+    </div>
+
+    <!-- Inventory Overlay -->
+    <div class="overlay hidden" id="invOverlay">
+      <div class="modal">
+        <div class="kicker">INVENTORY</div>
+        <h2>幸存者背包</h2>
+        <div class="inv-tabs" id="invTabs">
+          <button class="inv-tab active" data-cat="all">全部</button>
+          <button class="inv-tab" data-cat="food">食物</button>
+          <button class="inv-tab" data-cat="water">水源</button>
+          <button class="inv-tab" data-cat="medicine">药品</button>
+          <button class="inv-tab" data-cat="material">材料</button>
+          <button class="inv-tab" data-cat="equipment">装备</button>
+        </div>
+        <div class="inv-list" id="invList"></div>
+        <div style="margin-top:14px">
+          <button class="btn-secondary" id="btnCloseInv">关闭 (B / Esc)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div class="overlay hidden" id="pauseOverlay">
+      <div class="modal">
+        <h2>游戏已暂停</h2>
+        <p class="sub">当前为安全暂停状态，倒计时与耐久不会消耗</p>
+        <div style="display:flex;gap:10px;justify-content:center">
+          <button class="btn-primary" id="btnResume">继续游戏</button>
+          <button class="btn-secondary" id="btnRestartPause">重新开始</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- End Overlay -->
+    <div class="overlay hidden" id="endOverlay">
+      <div class="modal">
+        <div class="kicker" id="endKicker">RESULT</div>
+        <h2 id="endTitle">生存失败</h2>
+        <p class="sub" id="endDesc"></p>
+        <button class="btn-primary" id="btnRestart">重新挑战</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ---------- Sound Effects ----------
+      class SoundFX {
+        constructor() { this.ctx = null; this.muted = false; }
+        unlock() {
+          if (!this.ctx) {
+            const A = window.AudioContext || window.webkitAudioContext;
+            if (A) this.ctx = new A();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        }
+        toggle() { this.muted = !this.muted; return this.muted; }
+        tone(f, d, type = 'triangle', g0 = 0.08, f2 = null) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+            o.type = type; o.frequency.setValueAtTime(f, t);
+            if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(40, f2), t + d);
+            g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+            o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + d);
+          } catch (e) {}
+        }
+        swing() { this.tone(280, 0.09, 'sawtooth', 0.05, 110); }
+        hit() { this.tone(170, 0.1, 'square', 0.07, 70); }
+        block() { this.tone(420, 0.08, 'triangle', 0.06, 260); }
+        hurt() { this.tone(130, 0.2, 'sawtooth', 0.09, 55); }
+        poison() { this.tone(320, 0.22, 'sine', 0.06, 180); }
+        pickup() { this.tone(540, 0.08, 'sine', 0.07, 810); }
+        use() { this.tone(480, 0.14, 'triangle', 0.07, 720); }
+        unlockGate() {
+          this.tone(523, 0.14, 'triangle', 0.09);
+          setTimeout(() => this.tone(659, 0.14, 'triangle', 0.09), 110);
+          setTimeout(() => this.tone(784, 0.24, 'triangle', 0.1), 220);
+        }
+      }
+      const sfx = new SoundFX();
+
+      // ---------- Equipment Rarity Architecture ----------
+      const RARITY_INFO = {
+        white:  { label: '白色', color: '#e6e6e6', cls: 'rarity-white' },
+        green:  { label: '绿色', color: '#4be87e', cls: 'rarity-green' },
+        blue:   { label: '蓝色', color: '#4aa8ff', cls: 'rarity-blue' },
+        purple: { label: '紫色', color: '#b573ff', cls: 'rarity-purple' },
+        yellow: { label: '黄色', color: '#ffd447', cls: 'rarity-yellow' }
+      };
+
+      // ---------- World & Stage Definitions ----------
+      const WORLD_W = 1920, WORLD_H = 1280;
+      const DAY_DURATION = 600; // 10 minutes daylight
+      const STAGE_1_GOAL = 30;  // Clear 30 zombies to unlock Map 2
+
+      const MAPS = {
+        1: {
+          name: '新手村',
+          sub: '荒废村落',
+          safeHouse: { x: 780, y: 490, w: 320, h: 250, wall: 18, doorX: 905, doorW: 70, maxDur: 20, dur: 20 },
+          walls: [
+            // Northwest ruined house
+            { x: 240, y: 200, w: 220, h: 16 }, { x: 240, y: 200, w: 16, h: 150 },
+            { x: 444, y: 200, w: 16, h: 150 }, { x: 240, y: 334, w: 110, h: 16 },
+            // Northeast ruined house
+            { x: 1420, y: 220, w: 240, h: 16 }, { x: 1420, y: 220, w: 16, h: 150 },
+            { x: 1644, y: 220, w: 16, h: 150 }, { x: 1520, y: 354, w: 140, h: 16 },
+            // Southwest supply shed
+            { x: 280, y: 880, w: 200, h: 16 }, { x: 280, y: 880, w: 16, h: 140 },
+            { x: 464, y: 880, w: 16, h: 140 },
+            // Southeast rusted fence
+            { x: 1380, y: 880, w: 240, h: 16 }, { x: 1604, y: 880, w: 16, h: 160 },
+            // Sandbag barricade west of safe house
+            { x: 640, y: 540, w: 22, h: 72 },
+            { x: 1210, y: 540, w: 22, h: 66 }
+          ],
+          exit: { x: 1810, y: 580, w: 80, h: 110, target: 2, label: '废弃公路' },
+          cars: [
+            { x: 520, y: 695, w: 96, h: 48, angle: -0.18, color: '#6b4d42', type: 'pickup' },
+            { x: 1330, y: 690, w: 88, h: 44, angle: 0.25, color: '#495a66', type: 'sedan' },
+            { x: 1090, y: 215, w: 86, h: 42, angle: -0.05, color: '#78623d', type: 'sedan' }
+          ],
+          barrels: [
+            { x: 1126, y: 760, fire: true },
+            { x: 695, y: 470, fire: false },
+            { x: 1580, y: 410, fire: false },
+            { x: 495, y: 950, fire: false },
+            { x: 1410, y: 930, fire: false }
+          ],
+          crates: [
+            { x: 750, y: 510, w: 28, h: 24 },
+            { x: 420, y: 230, w: 24, h: 24 },
+            { x: 1450, y: 248, w: 26, h: 26 },
+            { x: 305, y: 905, w: 28, h: 22 }
+          ],
+          trees: [
+            { x: 95, y: 120, r: 44, col: '#4a5534', leaf: '#6b753d' },
+            { x: 165, y: 95, r: 36, col: '#5c4e2e', leaf: '#8a6b36' },
+            { x: 115, y: 440, r: 40, col: '#444e32', leaf: '#636e3b' },
+            { x: 95, y: 800, r: 46, col: '#5a432b', leaf: '#8a5d32' },
+            { x: 145, y: 1080, r: 48, col: '#485234', leaf: '#6a7440' },
+            { x: 630, y: 110, r: 38, col: '#5a4a2c', leaf: '#8f6c38' },
+            { x: 1260, y: 105, r: 42, col: '#4a5233', leaf: '#707840' },
+            { x: 1750, y: 150, r: 46, col: '#5e452e', leaf: '#946237' },
+            { x: 1810, y: 390, r: 38, col: '#474f32', leaf: '#6b733e' },
+            { x: 1790, y: 860, r: 42, col: '#57482d', leaf: '#876734' },
+            { x: 1710, y: 1120, r: 46, col: '#495234', leaf: '#6c7542' },
+            { x: 1120, y: 1160, r: 40, col: '#5c462e', leaf: '#8c6135' },
+            { x: 740, y: 1155, r: 42, col: '#475133', leaf: '#697240' },
+            { x: 560, y: 470, r: 28, col: '#524930', leaf: '#7d6938' },
+            { x: 1320, y: 440, r: 30, col: '#4a5233', leaf: '#6f7742' },
+            { x: 710, y: 855, r: 28, col: '#59442d', leaf: '#875c32' }
+          ],
+          well: { x: 635, y: 265, r: 28 },
+          initZ: [
+            [560, 420], [1260, 430], [620, 880], [1220, 860], [340, 620],
+            [1540, 600], [940, 250], [940, 1020], [1660, 510], [1680, 760]
+          ],
+          loot: [
+            { x: 350, y: 270, cat: 'food', name: '罐头食物', desc: '恢复食物 +30', qty: 1, taken: false },
+            { x: 1520, y: 290, cat: 'water', name: '矿泉水', desc: '恢复水分 +35', qty: 1, taken: false },
+            { x: 380, y: 950, cat: 'medicine', name: '抗菌药品', desc: '恢复生命 +30 并解毒', qty: 1, taken: false },
+            { x: 1500, y: 960, cat: 'material', name: '废旧材料', desc: '用于维修房门和装备', qty: 2, taken: false },
+            { x: 600, y: 280, cat: 'material', name: '废旧材料', desc: '用于维修房门和装备', qty: 2, taken: false },
+            { x: 1260, y: 290, cat: 'food', name: '压缩饼干', desc: '恢复食物 +25', qty: 1, taken: false },
+            { x: 640, y: 1020, cat: 'water', name: '净水壶', desc: '恢复水分 +35', qty: 1, taken: false },
+            { x: 1240, y: 1020, cat: 'equipment', name: '基础白色套装', desc: '白色装备 · 防御 10 · 耐久 10', rarity: 'white', taken: false },
+            { x: 1120, y: 310, cat: 'medicine', name: '急救绷带', desc: '恢复生命 +25 并解毒', qty: 1, taken: false },
+            { x: 520, y: 760, cat: 'material', name: '废旧材料', desc: '用于维修房门和装备', qty: 2, taken: false }
+          ]
+        },
+        2: {
+          name: '废弃公路',
+          sub: '荒城外围',
+          safeHouse: { x: 240, y: 510, w: 280, h: 230, wall: 18, doorX: 345, doorW: 70, maxDur: 20, dur: 20 },
+          walls: [
+            // Roofless convenience store ruins (North-East)
+            { x: 1260, y: 170, w: 300, h: 16 }, { x: 1260, y: 170, w: 16, h: 170 },
+            { x: 1544, y: 170, w: 16, h: 170 }, { x: 1260, y: 324, w: 120, h: 16 },
+            { x: 1450, y: 324, w: 110, h: 16 },
+            // Gas station fuel pump islands
+            { x: 820, y: 270, w: 110, h: 24 },
+            { x: 1010, y: 270, w: 110, h: 24 },
+            // Highway concrete Jersey barriers
+            { x: 640, y: 590, w: 90, h: 20 },
+            { x: 1080, y: 695, w: 96, h: 20 },
+            { x: 1440, y: 580, w: 88, h: 20 },
+            // South abandoned checkpoint shed
+            { x: 900, y: 920, w: 220, h: 16 }, { x: 900, y: 920, w: 16, h: 140 },
+            { x: 1104, y: 920, w: 16, h: 140 }
+          ],
+          exit: null,
+          cars: [
+            { x: 760, y: 660, w: 130, h: 52, angle: 0.14, color: '#a88332', type: 'bus' },
+            { x: 1180, y: 595, w: 92, h: 46, angle: -0.32, color: '#5c4140', type: 'pickup' },
+            { x: 1540, y: 680, w: 86, h: 44, angle: 0.08, color: '#4c5966', type: 'sedan' },
+            { x: 610, y: 950, w: 92, h: 44, angle: -0.22, color: '#6b5f52', type: 'sedan' }
+          ],
+          barrels: [
+            { x: 545, y: 760, fire: true },
+            { x: 1200, y: 360, fire: false },
+            { x: 1400, y: 740, fire: true },
+            { x: 870, y: 960, fire: false }
+          ],
+          crates: [
+            { x: 1300, y: 200, w: 28, h: 24 },
+            { x: 930, y: 950, w: 26, h: 26 },
+            { x: 265, y: 535, w: 24, h: 24 }
+          ],
+          trees: [
+            { x: 120, y: 180, r: 34, col: '#5c4c34', leaf: '#7d6944' },
+            { x: 360, y: 150, r: 38, col: '#524630', leaf: '#70603f' },
+            { x: 1730, y: 210, r: 42, col: '#5c4932', leaf: '#806541' },
+            { x: 1780, y: 1020, r: 44, col: '#544632', leaf: '#756142' },
+            { x: 220, y: 1080, r: 40, col: '#5c4c34', leaf: '#826a45' },
+            { x: 1380, y: 1070, r: 36, col: '#52442e', leaf: '#735e3e' }
+          ],
+          well: null,
+          initZ: [
+            [700, 420], [920, 440], [1200, 430], [1480, 450],
+            [740, 810], [1040, 830], [1340, 810], [1620, 620],
+            [1140, 230], [1420, 250], [1660, 900], [580, 860]
+          ],
+          loot: [
+            { x: 1410, y: 250, cat: 'food', name: '军用罐头', desc: '恢复食物 +35', qty: 1, taken: false },
+            { x: 1500, y: 250, cat: 'water', name: '矿泉水', desc: '恢复水分 +35', qty: 1, taken: false },
+            { x: 870, y: 220, cat: 'material', name: '废旧材料', desc: '用于维修房门和装备', qty: 3, taken: false },
+            { x: 1005, y: 985, cat: 'medicine', name: '急救箱', desc: '恢复生命 +35 并解毒', qty: 1, taken: false },
+            { x: 760, y: 740, cat: 'material', name: '废旧材料', desc: '用于维修房门和装备', qty: 2, taken: false },
+            { x: 1610, y: 540, cat: 'food', name: '压缩饼干', desc: '恢复食物 +25', qty: 1, taken: false },
+            { x: 1180, y: 980, cat: 'water', name: '净水壶', desc: '恢复水分 +35', qty: 1, taken: false },
+            { x: 1540, y: 760, cat: 'equipment', name: '基础白色套装', desc: '白色装备 · 防御 10 · 耐久 10', rarity: 'white', taken: false }
+          ]
+        }
+      };
+
+      // ---------- DOM Refs ----------
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const hud = document.getElementById('hud');
+      const toastEl = document.getElementById('toast');
+      const titleOverlay = document.getElementById('titleOverlay');
+      const invOverlay = document.getElementById('invOverlay');
+      const invList = document.getElementById('invList');
+      const pauseOverlay = document.getElementById('pauseOverlay');
+      const endOverlay = document.getElementById('endOverlay');
+      const touchPad = document.getElementById('touchPad');
+      const touchKnob = document.getElementById('touchKnob');
+
+      // ---------- Game State ----------
+      let vw = 1280, vh = 720, dpr = 1;
+      let mode = 'title'; // title | playing | paused | inv | end
+      let currentStage = 1;
+      let dayCount = 1;
+      let dayRemaining = DAY_DURATION;
+      let inSafeHouse = true;
+      let doorDrainTimer = 0;
+      let invCat = 'all';
+      let toastTimer = 0;
+      let rafId = 0, lastTime = 0, animTime = 0;
+      let spawnTimer = 0;
+      let survDrainTimer = 0;
+      let kills = 0;
+      let stageKills = 0;
+      let exitUnlocked = false;
+
+      const cam = { x: 940, y: 615 };
+      const keys = {};
+      const mouse = { x: 0, y: 0, active: false };
+      const touch = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+
+      let player = null;
+      let zombies = [];
+      let lootNodes = [];
+      let floats = [];
+      let ambientDust = [];
+      let swingArcs = [];
+      const groundCanvas = document.createElement('canvas');
+
+      function getMap() { return MAPS[currentStage]; }
+      function getSafeHouse() { return getMap().safeHouse; }
+      function getSafeHouseWalls() {
+        const s = getSafeHouse(), t = s.wall;
+        return [
+          { x: s.x, y: s.y, w: s.w, h: t },
+          { x: s.x, y: s.y, w: t, h: s.h },
+          { x: s.x + s.w - t, y: s.y, w: t, h: s.h },
+          { x: s.x, y: s.y + s.h - t, w: s.doorX - s.x, h: t },
+          { x: s.doorX + s.doorW, y: s.y + s.h - t, w: (s.x + s.w) - (s.doorX + s.doorW), h: t }
+        ];
+      }
+      function getAllObstacles() {
+        const m = getMap();
+        const obs = [...getSafeHouseWalls(), ...m.walls];
+        m.cars.forEach(c => obs.push({ x: c.x - c.w / 2 + 8, y: c.y - c.h / 2 + 6, w: c.w - 16, h: c.h - 12 }));
+        if (m.well) obs.push({ x: m.well.x - m.well.r + 4, y: m.well.y - m.well.r + 4, w: (m.well.r - 4) * 2, h: (m.well.r - 4) * 2 });
+        return obs;
+      }
+
+      function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+      function dist(ax, ay, bx, by) { return Math.hypot(bx - ax, by - ay); }
+      function showToast(m) { toastEl.textContent = m; toastEl.classList.add('show'); toastTimer = 2.8; }
+      function addFloat(x, y, text, color = '#fff', size = 13) {
+        floats.push({ x, y, text, color, size, life: 1.0, maxLife: 1.0, vy: -38 });
+      }
+
+      function initDust() {
+        ambientDust = [];
+        for (let i = 0; i < 42; i++) {
+          ambientDust.push({
+            x: Math.random() * WORLD_W, y: Math.random() * WORLD_H,
+            vx: 8 + Math.random() * 14, vy: -3 + Math.random() * 6,
+            r: 1.2 + Math.random() * 2.2, alpha: 0.16 + Math.random() * 0.25
+          });
+        }
+      }
+
+      function createInitialState() {
+        currentStage = 1;
+        dayCount = 1;
+        exitUnlocked = false;
+        kills = 0;
+        stageKills = 0;
+        dayRemaining = DAY_DURATION;
+        doorDrainTimer = 0;
+        survDrainTimer = 0;
+        spawnTimer = 3.2;
+
+        const m = getMap();
+        m.safeHouse.dur = m.safeHouse.maxDur;
+
+        player = {
+          x: m.safeHouse.x + m.safeHouse.w / 2,
+          y: m.safeHouse.y + m.safeHouse.h / 2,
+          r: 15,
+          angle: Math.PI / 2,
+          baseAtk: 10,
+          baseDef: 0,
+          agi: 10,
+          hp: 100, maxHp: 100,
+          sp: 100, maxSp: 100,
+          food: 100, maxFood: 100,
+          water: 100, maxWater: 100,
+          invuln: 0,
+          atkCd: 0,
+          walkPhase: 0,
+          poisonTimer: 0,
+          poisonTick: 0,
+          equipment: {
+            name: '基础白色套装', rarity: 'white',
+            def: 10, dur: 10, maxDur: 10, broken: false
+          },
+          inventory: [
+            { id: 'food_biscuit', cat: 'food', name: '压缩饼干', desc: '恢复食物 +25', qty: 1, use: p => { p.food = Math.min(p.maxFood, p.food + 25); showToast('食用压缩饼干：食物 +25'); } },
+            { id: 'water_bottle', cat: 'water', name: '瓶装饮用水', desc: '恢复水分 +30', qty: 1, use: p => { p.water = Math.min(p.maxWater, p.water + 30); showToast('饮用净水：水分 +30'); } },
+            { id: 'med_bandage', cat: 'medicine', name: '急救绷带', desc: '恢复生命 +25 并解除中毒', qty: 1, use: p => { p.hp = Math.min(p.maxHp, p.hp + 25); p.poisonTimer = 0; showToast('使用急救绷带：生命 +25，已解毒'); } },
+            { id: 'mat_scrap', cat: 'material', name: '废旧材料', desc: '用于修复房门与装备耐久', qty: 2, use: null }
+          ]
+        };
+
+        loadStageEntities(1);
+        buildMapGround(1);
+        initDust();
+        cam.x = player.x; cam.y = player.y;
+      }
+
+      function loadStageEntities(stage) {
+        const m = MAPS[stage];
+        zombies = m.initZ.map(([x, y]) => makeZombie(x, y));
+        lootNodes = m.loot.map(n => ({ ...n, taken: false }));
+      }
+
+      function enterNextMap() {
+        if (currentStage !== 1 || !exitUnlocked) return;
+        currentStage = 2;
+        dayCount = 2;
+        stageKills = 0;
+        dayRemaining = DAY_DURATION;
+        doorDrainTimer = 0;
+        spawnTimer = 4.0;
+        const m = getMap();
+        m.safeHouse.dur = m.safeHouse.maxDur;
+        player.x = m.safeHouse.x + m.safeHouse.w / 2;
+        player.y = m.safeHouse.y + m.safeHouse.h / 2;
+        floats = []; swingArcs = [];
+        loadStageEntities(2);
+        buildMapGround(2);
+        cam.x = player.x; cam.y = player.y;
+        sfx.unlockGate();
+        showToast('已进入第二关【废弃公路】！注意搜索便利店与加油站物资');
+        updateHud();
+      }
+
+      function makeZombie(x, y) {
+        return {
+          x, y, r: 15,
+          hp: 20, maxHp: 20,
+          def: 5, atk: 10, agi: 5,
+          angle: 0, bob: Math.random() * 6,
+          hitFlash: 0, atkCd: 0
+        };
+      }
+
+      function getPlayerTotalDef() {
+        return player.baseDef + (player.equipment && !player.equipment.broken ? player.equipment.def : 0);
+      }
+      function getPlayerSpeed() { return 110 + player.agi * 10; }
+      function getMatCount() {
+        const it = player.inventory.find(i => i.id === 'mat_scrap');
+        return it ? it.qty : 0;
+      }
+      function addMat(n) {
+        let it = player.inventory.find(i => i.id === 'mat_scrap');
+        if (it) it.qty += n;
+        else player.inventory.push({ id: 'mat_scrap', cat: 'material', name: '废旧材料', desc: '用于修复房门与装备耐久', qty: n, use: null });
+      }
+      function consumeMat(n) {
+        const it = player.inventory.find(i => i.id === 'mat_scrap');
+        if (!it || it.qty < n) return false;
+        it.qty -= n;
+        if (it.qty <= 0) player.inventory = player.inventory.filter(i => i !== it);
+        return true;
+      }
+      function addItem(node) {
+        if (node.cat === 'equipment') {
+          player.inventory.push({
+            id: 'eq_white_' + Math.random().toString(36).slice(2, 6),
+            cat: 'equipment', name: node.name, desc: node.desc,
+            rarity: 'white', def: 10, dur: 10, maxDur: 10, qty: 1
+          });
+          showToast(`搜集到装备：${node.name}（白色）`);
+          return;
+        }
+        if (node.cat === 'material') {
+          addMat(node.qty);
+          showToast(`搜集到：废旧材料 x${node.qty}`);
+          return;
+        }
+        const existing = player.inventory.find(i => i.name === node.name && i.cat === node.cat);
+        if (existing) existing.qty += node.qty;
+        else {
+          let useFn = null;
+          if (node.cat === 'food') useFn = p => { p.food = Math.min(p.maxFood, p.food + 30); showToast(`食用 ${node.name}：食物 +30`); };
+          if (node.cat === 'water') useFn = p => { p.water = Math.min(p.maxWater, p.water + 35); showToast(`饮用 ${node.name}：水分 +35`); };
+          if (node.cat === 'medicine') useFn = p => { p.hp = Math.min(p.maxHp, p.hp + 30); p.poisonTimer = 0; showToast(`使用 ${node.name}：生命 +30，已解毒`); };
+          player.inventory.push({ id: node.cat + '_' + Date.now(), cat: node.cat, name: node.name, desc: node.desc, qty: node.qty, use: useFn });
+        }
+        showToast(`搜集到：${node.name} x${node.qty}`);
+      }
+
+      // ---------- Rich Offscreen Map Ground Builder ----------
+      function buildMapGround(stage) {
+        groundCanvas.width = WORLD_W; groundCanvas.height = WORLD_H;
+        const g = groundCanvas.getContext('2d');
+        const m = MAPS[stage];
+        const s = m.safeHouse;
+
+        if (stage === 1) {
+          // Layered wasteland meadow grass
+          g.fillStyle = '#333927';
+          g.fillRect(0, 0, WORLD_W, WORLD_H);
+
+          // Organic moss & dry earth patches
+          for (let i = 0; i < 160; i++) {
+            const px = Math.random() * WORLD_W, py = Math.random() * WORLD_H;
+            const rx = 28 + Math.random() * 88, ry = 18 + Math.random() * 58;
+            g.fillStyle = Math.random() > 0.45 ? 'rgba(66, 72, 42, 0.35)' : 'rgba(92, 78, 52, 0.25)';
+            g.beginPath(); g.ellipse(px, py, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2); g.fill();
+          }
+          // Grass blades / weeds / pebbles
+          for (let i = 0; i < 950; i++) {
+            const x = Math.random() * WORLD_W, y = Math.random() * WORLD_H;
+            if (Math.random() > 0.25) {
+              g.fillStyle = Math.random() > 0.5 ? 'rgba(20, 24, 14, 0.28)' : 'rgba(135, 128, 72, 0.22)';
+              g.fillRect(x, y, 2, 5 + Math.random() * 6);
+              g.fillRect(x + 3, y + 1, 2, 4 + Math.random() * 4);
+            } else {
+              g.fillStyle = 'rgba(160, 152, 134, 0.25)';
+              g.beginPath(); g.arc(x, y, 1.5 + Math.random() * 2.5, 0, Math.PI * 2); g.fill();
+            }
+          }
+
+          // Abandoned Farm Plots (West & Southwest)
+          const drawFarm = (fx, fy, fw, fh) => {
+            g.fillStyle = '#473624'; g.fillRect(fx, fy, fw, fh);
+            g.strokeStyle = '#6e5638'; g.lineWidth = 3; g.strokeRect(fx, fy, fw, fh);
+            for (let ry = fy + 16; ry < fy + fh - 8; ry += 18) {
+              g.fillStyle = '#332517'; g.fillRect(fx + 10, ry, fw - 20, 8);
+              for (let rx = fx + 18; rx < fx + fw - 16; rx += 22) {
+                g.fillStyle = '#6d753b';
+                g.beginPath(); g.arc(rx, ry + 4, 4, 0, Math.PI * 2); g.fill();
+              }
+            }
+          };
+          drawFarm(180, 415, 220, 120);
+          drawFarm(580, 930, 180, 110);
+
+          // Main Dirt Cross-Roads with worn edges
+          g.fillStyle = '#4a3e30';
+          g.fillRect(0, 568, WORLD_W, 134);
+          g.fillRect(872, 0, 136, WORLD_H);
+          g.fillStyle = '#60513f';
+          g.fillRect(0, 582, WORLD_W, 106);
+          g.fillRect(886, 0, 108, WORLD_H);
+
+          // Tire tracks along main east-west road
+          g.strokeStyle = 'rgba(38, 30, 22, 0.35)'; g.lineWidth = 5;
+          g.beginPath(); g.moveTo(0, 616); g.lineTo(WORLD_W, 616); g.stroke();
+          g.beginPath(); g.moveTo(0, 654); g.lineTo(WORLD_W, 654); g.stroke();
+
+          // Rainwater puddles
+          g.fillStyle = 'rgba(72, 105, 118, 0.36)';
+          g.beginPath(); g.ellipse(470, 645, 34, 16, 0.2, 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.ellipse(1290, 608, 28, 12, -0.15, 0, Math.PI * 2); g.fill();
+
+          // Ruined hut floors & rubble
+          const huts = [[240, 200, 220, 150], [1420, 220, 240, 150], [280, 880, 200, 140]];
+          huts.forEach(([hx, hy, hw, hh]) => {
+            g.fillStyle = '#453f37'; g.fillRect(hx, hy, hw, hh);
+            g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 1.5;
+            for (let gx = hx + 28; gx < hx + hw; gx += 32) {
+              g.beginPath(); g.moveTo(gx, hy); g.lineTo(gx, hy + hh); g.stroke();
+            }
+            for (let i = 0; i < 12; i++) {
+              g.fillStyle = Math.random() > 0.5 ? '#595047' : '#2e2a25';
+              g.fillRect(hx + 16 + Math.random() * (hw - 36), hy + 16 + Math.random() * (hh - 36), 6 + Math.random() * 12, 4 + Math.random() * 8);
+            }
+          });
+
+          // Wooden signpost near East road
+          g.fillStyle = '#705134'; g.fillRect(1660, 540, 8, 28);
+          g.fillStyle = '#997349'; g.fillRect(1635, 524, 96, 22);
+          g.fillStyle = '#24180d'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center';
+          g.fillText('→ 废弃公路', 1683, 539);
+        } else {
+          // MAP 2: Desertified Abandoned Highway
+          g.fillStyle = '#5c4e38';
+          g.fillRect(0, 0, WORLD_W, WORLD_H);
+          for (let i = 0; i < 200; i++) {
+            g.fillStyle = Math.random() > 0.5 ? 'rgba(130, 108, 72, 0.25)' : 'rgba(64, 52, 34, 0.28)';
+            g.beginPath(); g.ellipse(Math.random() * WORLD_W, Math.random() * WORLD_H, 24 + Math.random() * 72, 14 + Math.random() * 44, Math.random() * Math.PI, 0, Math.PI * 2); g.fill();
+          }
+
+          // Two-lane cracked asphalt highway
+          g.fillStyle = '#333638';
+          g.fillRect(0, 530, WORLD_W, 220);
+          g.fillStyle = '#6c665d'; // Concrete curbs
+          g.fillRect(0, 524, WORLD_W, 8);
+          g.fillRect(0, 748, WORLD_W, 8);
+
+          // Faded yellow dashed centerline
+          g.fillStyle = 'rgba(222, 184, 72, 0.72)';
+          for (let x = 20; x < WORLD_W; x += 86) {
+            g.fillRect(x, 636, 48, 8);
+          }
+
+          // Asphalt cracks
+          g.strokeStyle = 'rgba(15, 16, 18, 0.55)'; g.lineWidth = 2;
+          for (let i = 0; i < 22; i++) {
+            const cx = 80 + Math.random() * (WORLD_W - 160), cy = 540 + Math.random() * 195;
+            g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + 18, cy + 12); g.lineTo(cx + 34, cy - 4); g.stroke();
+          }
+
+          // Gas station concrete plaza
+          g.fillStyle = '#4e504c'; g.fillRect(720, 160, 480, 260);
+          g.strokeStyle = '#d4aa4c'; g.lineWidth = 3; g.strokeRect(726, 166, 468, 248);
+          g.fillStyle = 'rgba(255, 220, 140, 0.25)'; g.font = 'bold 20px sans-serif'; g.textAlign = 'center';
+          g.fillText('废弃加油站', 960, 210);
+
+          // Convenience store tiled floor
+          g.fillStyle = '#5a544c'; g.fillRect(1260, 170, 300, 170);
+          g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = 1;
+          for (let gx = 1260; gx <= 1560; gx += 30) { g.beginPath(); g.moveTo(gx, 170); g.lineTo(gx, 340); g.stroke(); }
+          for (let gy = 170; gy <= 340; gy += 30) { g.beginPath(); g.moveTo(1260, gy); g.lineTo(1560, gy); g.stroke(); }
+
+          // South checkpoint concrete floor
+          g.fillStyle = '#474540'; g.fillRect(900, 920, 220, 140);
+        }
+
+        // Safe House wooden floor (roofless interior)
+        g.fillStyle = '#5c4430';
+        g.fillRect(s.x, s.y, s.w, s.h);
+        g.strokeStyle = 'rgba(0,0,0,0.24)'; g.lineWidth = 2;
+        for (let y = s.y; y < s.y + s.h; y += 22) {
+          g.beginPath(); g.moveTo(s.x, y); g.lineTo(s.x + s.w, y); g.stroke();
+        }
+        // Woven interior rug
+        g.fillStyle = '#6d362d'; g.fillRect(s.x + s.w / 2 - 48, s.y + s.h / 2 - 30, 96, 62);
+        g.strokeStyle = '#c9a059'; g.lineWidth = 2; g.strokeRect(s.x + s.w / 2 - 42, s.y + s.h / 2 - 24, 84, 50);
+
+        // Cot / Bed
+        g.fillStyle = '#4d3a2c'; g.fillRect(s.x + s.w - 86, s.y + 34, 58, 92);
+        g.fillStyle = '#9aa18e'; g.fillRect(s.x + s.w - 82, s.y + 58, 50, 64);
+        g.fillStyle = '#e0d6c8'; g.fillRect(s.x + s.w - 78, s.y + 38, 42, 18);
+
+        // Workbench
+        g.fillStyle = '#755336'; g.fillRect(s.x + 28, s.y + 30, 92, 34);
+        g.fillStyle = '#9aa3ad'; g.fillRect(s.x + 42, s.y + 40, 22, 6);
+
+        // Subtle label
+        g.fillStyle = 'rgba(126, 240, 140, 0.28)';
+        g.font = 'bold 17px sans-serif'; g.textAlign = 'center';
+        g.fillText(stage === 1 ? '安全屋（无房顶）' : '前哨庇护所', s.x + s.w / 2, s.y + 46);
+      }
+
+      // ---------- Resize ----------
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        vw = canvas.clientWidth || window.innerWidth;
+        vh = canvas.clientHeight || window.innerHeight;
+        canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || vw < 700;
+        touchPad.style.display = (isTouch && mode === 'playing') ? 'block' : 'none';
+      }
+      window.addEventListener('resize', resize);
+
+      // ---------- Collision ----------
+      function resolveCircleRect(ent, r) {
+        const cx = clamp(ent.x, r.x, r.x + r.w);
+        const cy = clamp(ent.y, r.y, r.y + r.h);
+        const dx = ent.x - cx, dy = ent.y - cy, d2 = dx * dx + dy * dy;
+        if (d2 < ent.r * ent.r) {
+          const d = Math.sqrt(d2) || 0.001, ov = ent.r - d;
+          ent.x += (dx / d) * ov; ent.y += (dy / d) * ov;
+        }
+      }
+      function isInsideSafeHouse(x, y) {
+        const s = getSafeHouse();
+        return x > s.x + s.wall && x < s.x + s.w - s.wall && y > s.y + s.wall && y < s.y + s.h - s.wall;
+      }
+
+      // ---------- Actions ----------
+      function playerAttack() {
+        if (mode !== 'playing' || player.atkCd > 0) return;
+        player.atkCd = 0.28;
+        if (mouse.active) {
+          player.angle = Math.atan2((mouse.y + cam.y - vh / 2) - player.y, (mouse.x + cam.x - vw / 2) - player.x);
+        }
+        sfx.swing();
+        swingArcs.push({ x: player.x, y: player.y, angle: player.angle, life: 0.18, maxLife: 0.18 });
+
+        for (const z of [...zombies]) {
+          const d = dist(player.x, player.y, z.x, z.y);
+          if (d <= 72 + z.r) {
+            const ang = Math.atan2(z.y - player.y, z.x - player.x);
+            let diff = Math.abs(ang - player.angle);
+            if (diff > Math.PI) diff = Math.PI * 2 - diff;
+            if (diff < 1.2 || d < 32) {
+              const dmg = Math.max(1, player.baseAtk - z.def); // 10 - 5 = 5
+              z.hp -= dmg; z.hitFlash = 0.14;
+              z.x += Math.cos(ang) * 16; z.y += Math.sin(ang) * 16;
+              addFloat(z.x, z.y - 20, `-${dmg}`, '#ffe08a', 14);
+              sfx.hit();
+              if (z.hp <= 0) {
+                kills += 1;
+                stageKills += 1;
+                addFloat(z.x, z.y - 32, '击杀!', '#ffd49c', 13);
+                if (Math.random() < 0.45) { addMat(1); addFloat(z.x, z.y - 46, '+1 材料', '#9fe0ff', 11); }
+
+                if (currentStage === 1 && !exitUnlocked && stageKills >= STAGE_1_GOAL) {
+                  exitUnlocked = true;
+                  sfx.unlockGate();
+                  showToast('🎉 已清掉 30 只丧尸！东侧村口【废弃公路】已解锁！');
+                  addFloat(player.x, player.y - 54, '新地图已解锁!', '#6eff82', 16);
+                }
+              }
+            }
+          }
+        }
+        zombies = zombies.filter(z => z.hp > 0);
+      }
+
+      function tryLootOrExit() {
+        if (mode !== 'playing') return;
+        const ex = getMap().exit;
+        if (ex && exitUnlocked && dist(player.x, player.y, ex.x + ex.w / 2, ex.y + ex.h / 2) < 92) {
+          enterNextMap();
+          return;
+        }
+        for (const n of lootNodes) {
+          if (!n.taken && dist(player.x, player.y, n.x, n.y) < 58) {
+            n.taken = true;
+            sfx.pickup();
+            addItem(n);
+            updateHud();
+            return;
+          }
+        }
+        showToast('附近没有可搜集的物资');
+      }
+
+      function zombieHitPlayer(z) {
+        if (player.invuln > 0 || mode !== 'playing') return;
+        player.invuln = 0.7;
+        const hasEquip = player.equipment && !player.equipment.broken && player.equipment.dur > 0;
+        const totalDef = getPlayerTotalDef();
+
+        if (hasEquip) {
+          player.equipment.dur = Math.max(0, player.equipment.dur - 1);
+          if (player.equipment.dur <= 0) {
+            player.equipment.broken = true;
+            addFloat(player.x, player.y - 40, '白装已损坏!', '#ff8073', 14);
+            showToast('⚠ 白色装备耐久归 0 已损坏！失去防御加成！');
+          }
+        } else {
+          player.poisonTimer = 5.0;
+          player.poisonTick = 0;
+          sfx.poison();
+          addFloat(player.x, player.y - 42, '中毒! 5秒内-5/秒', '#6eff82', 13);
+          showToast('☠ 无装备被丧尸抓伤，触发中毒！');
+        }
+
+        if (totalDef < z.atk) {
+          const dmg = z.atk - totalDef;
+          player.hp = Math.max(0, player.hp - dmg);
+          sfx.hurt();
+          addFloat(player.x, player.y - 22, `-${dmg} HP`, '#ff5c50', 15);
+        } else {
+          sfx.block();
+          addFloat(player.x, player.y - 22, '格挡! 耐久-1', '#e0e0e0', 13);
+        }
+
+        if (player.hp <= 0) die('生命归零，你倒在了末日废土中。');
+      }
+
+      function die(reason) {
+        mode = 'end';
+        document.getElementById('endKicker').textContent = 'YOU DIED';
+        document.getElementById('endTitle').textContent = '生存失败';
+        document.getElementById('endDesc').textContent = `${reason}（共击杀 ${kills} 只丧尸）`;
+        endOverlay.classList.remove('hidden');
+      }
+
+      function dayComplete() {
+        mode = 'end';
+        const s = getSafeHouse();
+        document.getElementById('endKicker').textContent = `DAY ${dayCount} SURVIVED`;
+        document.getElementById('endTitle').textContent = `第 ${dayCount} 天白天存活成功！`;
+        document.getElementById('endDesc').textContent = `你熬过了【${getMap().name}】的 10 分钟白天！（总击杀 ${kills} 只丧尸，房门剩余耐久 ${s.dur}/${s.maxDur}）`;
+        endOverlay.classList.remove('hidden');
+      }
+
+      // ---------- Inventory ----------
+      function renderInventory() {
+        invList.innerHTML = '';
+        const list = invCat === 'all' ? player.inventory : player.inventory.filter(i => i.cat === invCat);
+        if (list.length === 0) {
+          invList.innerHTML = '<div style="text-align:center;color:#998e82;padding:24px 0;font-size:13px">该分类暂无物品</div>';
+          return;
+        }
+        list.forEach(item => {
+          const row = document.createElement('div');
+          const rar = item.rarity ? RARITY_INFO[item.rarity] : null;
+          row.className = 'inv-item' + (rar ? ' ' + rar.cls : '');
+          const qtyText = item.cat === 'equipment' ? `防 ${item.def} · 耐久 ${item.dur}/${item.maxDur}` : `x${item.qty}`;
+          row.innerHTML = `
+            <div>
+              <div style="font-weight:700;color:${rar ? rar.color : '#f3eae0'}">${item.name} <span style="font-size:11px;color:#b8afa6">(${qtyText})</span></div>
+              <div class="inv-meta">${item.desc}</div>
+            </div>
+          `;
+          if (item.cat === 'equipment') {
+            const btn = document.createElement('button');
+            btn.className = 'use-btn'; btn.textContent = '换装';
+            btn.addEventListener('click', () => {
+              sfx.use();
+              player.equipment = { name: item.name, rarity: item.rarity, def: item.def, dur: item.dur, maxDur: item.maxDur, broken: false };
+              player.inventory = player.inventory.filter(i => i !== item);
+              showToast(`已装备：${item.name}`);
+              renderInventory(); updateHud();
+            });
+            row.appendChild(btn);
+          } else if (item.use) {
+            const btn = document.createElement('button');
+            btn.className = 'use-btn'; btn.textContent = '使用';
+            btn.addEventListener('click', () => {
+              sfx.use();
+              item.use(player);
+              item.qty -= 1;
+              if (item.qty <= 0) player.inventory = player.inventory.filter(i => i !== item);
+              renderInventory(); updateHud();
+            });
+            row.appendChild(btn);
+          }
+          invList.appendChild(row);
+        });
+      }
+
+      function toggleInv() {
+        if (mode === 'playing') { mode = 'inv'; renderInventory(); invOverlay.classList.remove('hidden'); }
+        else if (mode === 'inv') { mode = 'playing'; invOverlay.classList.add('hidden'); }
+      }
+
+      // ---------- Events ----------
+      window.addEventListener('keydown', e => {
+        if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+        keys[e.code] = true; sfx.unlock();
+        if (e.code === 'KeyB') { if (mode === 'playing' || mode === 'inv') toggleInv(); }
+        if (e.code === 'KeyE') tryLootOrExit();
+        if (e.code === 'KeyJ') playerAttack();
+        if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (mode === 'inv') toggleInv();
+          else if (mode === 'playing') { mode = 'paused'; pauseOverlay.classList.remove('hidden'); }
+          else if (mode === 'paused') { mode = 'playing'; pauseOverlay.classList.add('hidden'); }
+        }
+      });
+      window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+      canvas.addEventListener('pointermove', e => {
+        const r = canvas.getBoundingClientRect();
+        mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.active = true;
+      });
+      canvas.addEventListener('pointerdown', e => {
+        sfx.unlock();
+        if (mode !== 'playing') return;
+        const r = canvas.getBoundingClientRect();
+        mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.active = true;
+        playerAttack();
+      });
+
+      touchPad.addEventListener('touchstart', e => {
+        e.preventDefault(); sfx.unlock();
+        const t = e.changedTouches[0], r = touchPad.getBoundingClientRect();
+        touch.active = true; touch.id = t.identifier;
+        touch.ox = r.left + r.width / 2; touch.oy = r.top + r.height / 2;
+      }, { passive: false });
+      touchPad.addEventListener('touchmove', e => {
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+          if (t.identifier === touch.id) {
+            const dx = t.clientX - touch.ox, dy = t.clientY - touch.oy, maxR = 38;
+            const d = Math.hypot(dx, dy), rad = Math.min(d, maxR), a = Math.atan2(dy, dx);
+            touch.dx = (Math.cos(a) * rad) / maxR; touch.dy = (Math.sin(a) * rad) / maxR;
+            touchKnob.style.transform = `translate(${Math.cos(a) * rad}px, ${Math.sin(a) * rad}px)`;
+          }
+        }
+      }, { passive: false });
+      const endTouch = () => { touch.active = false; touch.dx = 0; touch.dy = 0; touchKnob.style.transform = 'translate(0,0)'; };
+      touchPad.addEventListener('touchend', endTouch); touchPad.addEventListener('touchcancel', endTouch);
+
+      function startGame() {
+        sfx.unlock();
+        createInitialState();
+        titleOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        invOverlay.classList.add('hidden');
+        endOverlay.classList.add('hidden');
+        hud.style.display = 'flex';
+        mode = 'playing';
+        resize();
+        updateHud();
+        showToast('第一关目标：在新手村清掉 30 只丧尸，解锁【废弃公路】！');
+      }
+
+      document.getElementById('btnStart').addEventListener('click', startGame);
+      document.getElementById('btnRestart').addEventListener('click', startGame);
+      document.getElementById('btnRestartPause').addEventListener('click', startGame);
+      document.getElementById('btnResume').addEventListener('click', () => { mode = 'playing'; pauseOverlay.classList.add('hidden'); });
+      document.getElementById('btnPause').addEventListener('click', () => {
+        if (mode === 'playing') { mode = 'paused'; pauseOverlay.classList.remove('hidden'); }
+        else if (mode === 'paused') { mode = 'playing'; pauseOverlay.classList.add('hidden'); }
+      });
+      document.getElementById('btnMute').addEventListener('click', () => { document.getElementById('btnMute').textContent = sfx.toggle() ? '🔇' : '🔊'; });
+      document.getElementById('btnInv').addEventListener('click', toggleInv);
+      document.getElementById('btnCloseInv').addEventListener('click', toggleInv);
+      document.getElementById('btnLoot').addEventListener('click', tryLootOrExit);
+      document.getElementById('btnNextMap').addEventListener('click', enterNextMap);
+      document.getElementById('btnRepairDoor').addEventListener('click', () => {
+        const s = getSafeHouse();
+        if (s.dur >= s.maxDur) { showToast('房门耐久已满'); return; }
+        if (!consumeMat(2)) { showToast('废旧材料不足（需要 2 个）'); return; }
+        s.dur = Math.min(s.maxDur, s.dur + 8);
+        sfx.use(); showToast('已修复房门耐久 +8'); updateHud();
+      });
+      document.getElementById('btnRepairEquip').addEventListener('click', () => {
+        if (player.equipment && !player.equipment.broken && player.equipment.dur >= player.equipment.maxDur) { showToast('白装耐久已满'); return; }
+        if (!consumeMat(2)) { showToast('废旧材料不足（需要 2 个）'); return; }
+        player.equipment.dur = player.equipment.maxDur;
+        player.equipment.broken = false;
+        sfx.use(); showToast('已修复基础白色套装！'); updateHud();
+      });
+
+      document.querySelectorAll('#invTabs .inv-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('#invTabs .inv-tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          invCat = tab.dataset.cat;
+          renderInventory();
+        });
+      });
+
+      // ---------- Update ----------
+      function update(dt) {
+        animTime += dt;
+        if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) toastEl.classList.remove('show'); }
+
+        // Ambient dust drift
+        for (const p of ambientDust) {
+          p.x = (p.x + p.vx * dt + WORLD_W) % WORLD_W;
+          p.y = (p.y + p.vy * dt + WORLD_H) % WORLD_H;
+        }
+
+        if (mode !== 'playing') return;
+
+        // 10-minute daytime clock
+        dayRemaining = Math.max(0, dayRemaining - dt);
+        if (dayRemaining <= 0) { dayComplete(); return; }
+
+        player.invuln = Math.max(0, player.invuln - dt);
+        player.atkCd = Math.max(0, player.atkCd - dt);
+
+        // Survival drain
+        survDrainTimer += dt;
+        if (survDrainTimer >= 6.0) {
+          survDrainTimer = 0;
+          player.food = Math.max(0, player.food - 1);
+          player.water = Math.max(0, player.water - 1.2);
+          if (!inSafeHouse) player.sp = Math.max(0, player.sp - 0.6);
+          if (player.food <= 0) { die('食物耗尽，你因饥饿倒下了。'); return; }
+          if (player.water <= 0) { die('水分耗尽，你因严重脱水倒下了。'); return; }
+          if (player.sp <= 0) { die('精神崩溃，你迷失在了末日中。'); return; }
+        }
+
+        // Poison tick: 5s, -5 HP/s
+        if (player.poisonTimer > 0) {
+          player.poisonTimer = Math.max(0, player.poisonTimer - dt);
+          player.poisonTick += dt;
+          if (player.poisonTick >= 1.0) {
+            player.poisonTick -= 1.0;
+            player.hp = Math.max(0, player.hp - 5);
+            addFloat(player.x, player.y - 26, '中毒 -5', '#6eff82', 13);
+            if (player.hp <= 0) { die('毒素攻心，生命归零。'); return; }
+          }
+        }
+
+        // Movement (WASD + Touch)
+        let mx = 0, my = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+        if (touch.active) { mx = touch.dx; my = touch.dy; }
+        const len = Math.hypot(mx, my);
+        if (len > 0.05) {
+          const spd = getPlayerSpeed();
+          player.x += (mx / Math.max(1, len)) * spd * dt;
+          player.y += (my / Math.max(1, len)) * spd * dt;
+          player.walkPhase += dt * 11;
+          if (!mouse.active) player.angle = Math.atan2(my, mx);
+        }
+        player.x = clamp(player.x, 24, WORLD_W - 24);
+        player.y = clamp(player.y, 24, WORLD_H - 24);
+
+        const obs = getAllObstacles();
+        obs.forEach(w => resolveCircleRect(player, w));
+
+        // Walk directly into unlocked Exit Gate
+        const ex = getMap().exit;
+        if (ex && exitUnlocked && player.x > ex.x && player.y > ex.y && player.y < ex.y + ex.h) {
+          enterNextMap();
+          return;
+        }
+
+        // Safe House Door Durability: ONLY drains -1/min while player is INSIDE
+        const s = getSafeHouse();
+        inSafeHouse = isInsideSafeHouse(player.x, player.y);
+        if (inSafeHouse && s.dur > 0) {
+          doorDrainTimer += dt;
+          if (doorDrainTimer >= 60) {
+            doorDrainTimer -= 60;
+            s.dur = Math.max(0, s.dur - 1);
+            showToast('⚠ 丧尸撞击房门！安全屋耐久 -1');
+            addFloat(s.doorX + s.doorW / 2, s.y + s.h - 6, '房门耐久 -1', '#ff9b70', 13);
+            if (s.dur <= 0) showToast('⚠ 警告！安全屋房门已被攻破！');
+          }
+        }
+
+        // Periodic zombie spawn (steady enough to clear 30 well within 10 minutes)
+        spawnTimer -= dt;
+        const maxZ = currentStage === 1 ? 16 : 18;
+        if (spawnTimer <= 0 && zombies.length < maxZ) {
+          spawnTimer = currentStage === 1 ? 3.8 : 4.2;
+          const edge = Math.floor(Math.random() * 4);
+          let zx = edge === 0 ? 60 : edge === 1 ? WORLD_W - 60 : 100 + Math.random() * (WORLD_W - 200);
+          let zy = edge === 2 ? 60 : edge === 3 ? WORLD_H - 60 : 100 + Math.random() * (WORLD_H - 200);
+          if (!isInsideSafeHouse(zx, zy)) zombies.push(makeZombie(zx, zy));
+        }
+
+        // Zombie AI
+        const doorRect = { x: s.doorX, y: s.y + s.h - s.wall, w: s.doorW, h: s.wall };
+        for (const z of zombies) {
+          z.bob += dt * 5;
+          z.hitFlash = Math.max(0, z.hitFlash - dt);
+          const zSpd = 60 + z.agi * 9; // 105 px/s
+
+          if (inSafeHouse && s.dur > 0) {
+            const tx = s.doorX + s.doorW / 2, ty = s.y + s.h + 26;
+            const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1;
+            if (d > 48) { z.x += (dx / d) * zSpd * 0.7 * dt; z.y += (dy / d) * zSpd * 0.7 * dt; }
+            z.angle = Math.atan2(dy, dx);
+          } else {
+            const dx = player.x - z.x, dy = player.y - z.y, d = Math.hypot(dx, dy) || 1;
+            z.x += (dx / d) * zSpd * dt; z.y += (dy / d) * zSpd * dt;
+            z.angle = Math.atan2(dy, dx);
+          }
+
+          obs.forEach(w => resolveCircleRect(z, w));
+          if (s.dur > 0) resolveCircleRect(z, doorRect);
+          if (dist(player.x, player.y, z.x, z.y) < player.r + z.r) zombieHitPlayer(z);
+        }
+
+        for (const f of floats) { f.life -= dt; f.y += f.vy * dt; }
+        floats = floats.filter(f => f.life > 0);
+        for (const a of swingArcs) a.life -= dt;
+        swingArcs = swingArcs.filter(a => a.life > 0);
+
+        const tx = clamp(player.x, vw / 2, Math.max(vw / 2, WORLD_W - vw / 2));
+        const ty = clamp(player.y, vh / 2, Math.max(vh / 2, WORLD_H - vh / 2));
+        cam.x += (tx - cam.x) * Math.min(1, dt * 8);
+        cam.y += (ty - cam.y) * Math.min(1, dt * 8);
+
+        updateHud();
+      }
+
+      function updateHud() {
+        if (!player) return;
+        const m = getMap(), s = m.safeHouse;
+        document.getElementById('txtHp').textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
+        document.getElementById('fillHp').style.width = `${(player.hp / player.maxHp) * 100}%`;
+        document.getElementById('txtSp').textContent = `${Math.ceil(player.sp)}/${player.maxSp}`;
+        document.getElementById('fillSp').style.width = `${(player.sp / player.maxSp) * 100}%`;
+        document.getElementById('txtFood').textContent = `${Math.ceil(player.food)}/${player.maxFood}`;
+        document.getElementById('fillFood').style.width = `${(player.food / player.maxFood) * 100}%`;
+        document.getElementById('txtWater').textContent = `${Math.ceil(player.water)}/${player.maxWater}`;
+        document.getElementById('fillWater').style.width = `${(player.water / player.maxWater) * 100}%`;
+
+        document.getElementById('attrAtk').textContent = player.baseAtk;
+        document.getElementById('attrDef').textContent = getPlayerTotalDef();
+        document.getElementById('attrAgi').textContent = player.agi;
+        document.getElementById('attrMat').textContent = getMatCount();
+
+        const mm = String(Math.floor(dayRemaining / 60)).padStart(2, '0');
+        const ss = String(Math.floor(dayRemaining % 60)).padStart(2, '0');
+        document.getElementById('txtClock').textContent = `第 ${dayCount} 天 · ${m.name} · ${mm}:${ss}`;
+        document.getElementById('txtDoorDur').textContent = `${s.dur} / ${s.maxDur}`;
+
+        const gl = document.getElementById('txtGoal');
+        if (currentStage === 1) {
+          if (exitUnlocked) {
+            gl.textContent = `✓ 已清空 ${STAGE_1_GOAL}/${STAGE_1_GOAL} · 东侧出口已解锁`;
+            gl.className = 'goal-line done';
+          } else {
+            gl.textContent = `第一关目标：击杀 ${stageKills} / ${STAGE_1_GOAL}`;
+            gl.className = 'goal-line';
+          }
+        } else {
+          gl.textContent = `第二关 · ${m.sub} · 总击杀 ${kills}`;
+          gl.className = 'goal-line done';
+        }
+
+        const zb = document.getElementById('zoneBadge');
+        if (inSafeHouse) {
+          zb.textContent = s.dur > 0 ? '安全屋内（每分钟门耐久-1）' : '安全屋门已破!';
+          zb.className = 'zone-badge ' + (s.dur > 0 ? 'zone-safe' : 'zone-out');
+        } else {
+          zb.textContent = '屋外危险区（门耐久暂停）';
+          zb.className = 'zone-badge zone-out';
+        }
+
+        const ec = document.getElementById('equipChip');
+        const eq = player.equipment;
+        if (eq && !eq.broken) {
+          ec.textContent = `${eq.name} · 防 ${eq.def} · 耐久 ${eq.dur}/${eq.maxDur}`;
+          ec.className = 'equip-chip';
+        } else {
+          ec.textContent = '无有效装备（防御 0 · 受击会中毒!）';
+          ec.className = 'equip-chip broken';
+        }
+
+        document.getElementById('btnRepairDoor').style.display = inSafeHouse ? 'inline-flex' : 'none';
+        document.getElementById('btnRepairEquip').style.display = inSafeHouse ? 'inline-flex' : 'none';
+        document.getElementById('btnNextMap').style.display = (currentStage === 1 && exitUnlocked) ? 'inline-flex' : 'none';
+
+        const badges = document.getElementById('statusBadges');
+        badges.innerHTML = '';
+        if (player.poisonTimer > 0) {
+          const b = document.createElement('span'); b.className = 'st-badge st-poison';
+          b.textContent = `☠ 中毒 ${Math.ceil(player.poisonTimer)}s (-5HP/s)`; badges.appendChild(b);
+        }
+        if (!eq || eq.broken) {
+          const b = document.createElement('span'); b.className = 'st-badge st-broken';
+          b.textContent = '⚠ 装备已损坏'; badges.appendChild(b);
+        }
+        if (currentStage === 1 && exitUnlocked) {
+          const b = document.createElement('span'); b.className = 'st-badge st-portal';
+          b.textContent = '➡ 东侧村口已开启：废弃公路'; badges.appendChild(b);
+        }
+      }
+
+      // ---------- Render Props Helpers ----------
+      function drawCar(c) {
+        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.angle);
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.fillRect(-c.w / 2 + 5, -c.h / 2 + 6, c.w, c.h);
+        // Tires
+        ctx.fillStyle = '#1b1b1b';
+        ctx.fillRect(-c.w / 2 + 10, -c.h / 2 - 3, 18, 6);
+        ctx.fillRect(c.w / 2 - 28, -c.h / 2 - 3, 18, 6);
+        ctx.fillRect(-c.w / 2 + 10, c.h / 2 - 3, 18, 6);
+        ctx.fillRect(c.w / 2 - 28, c.h / 2 - 3, 18, 6);
+        // Chassis
+        ctx.fillStyle = c.color;
+        ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+        ctx.strokeStyle = '#241f1b'; ctx.lineWidth = 2; ctx.strokeRect(-c.w / 2, -c.h / 2, c.w, c.h);
+        // Windshield & windows
+        ctx.fillStyle = '#2f3d42';
+        if (c.type === 'bus') {
+          ctx.fillRect(c.w / 2 - 22, -c.h / 2 + 5, 16, c.h - 10);
+          ctx.fillStyle = '#856523'; ctx.fillRect(-c.w / 2 + 12, -c.h / 2 + 6, c.w - 38, c.h - 12);
+        } else if (c.type === 'pickup') {
+          ctx.fillRect(-c.w / 2 + 6, -c.h / 2 + 5, 32, c.h - 10); // cargo bed
+          ctx.fillStyle = '#29373d'; ctx.fillRect(10, -c.h / 2 + 6, 16, c.h - 12);
+        } else {
+          ctx.fillRect(-c.w / 2 + 16, -c.h / 2 + 6, c.w - 36, c.h - 12);
+        }
+        ctx.restore();
+      }
+
+      function drawWell(w) {
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath(); ctx.arc(w.x + 4, w.y + 5, w.r + 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#736c63';
+        ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#38332e'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.fillStyle = '#1b3542';
+        ctx.beginPath(); ctx.arc(w.x, w.y, w.r - 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(130, 200, 225, 0.25)';
+        ctx.beginPath(); ctx.arc(w.x - 5, w.y - 5, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#735032'; ctx.fillRect(w.x - w.r - 4, w.y - 3, (w.r + 4) * 2, 6);
+      }
+
+      function drawBarrels(barrels) {
+        barrels.forEach(b => {
+          ctx.fillStyle = 'rgba(0,0,0,0.38)';
+          ctx.beginPath(); ctx.ellipse(b.x + 3, b.y + 4, 13, 10, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = b.fire ? '#4a352e' : '#57453a';
+          ctx.beginPath(); ctx.arc(b.x, b.y, 12, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#241c17'; ctx.lineWidth = 2; ctx.stroke();
+          if (b.fire) {
+            const pulse = 0.78 + Math.sin(animTime * 9 + b.x) * 0.22;
+            const grd = ctx.createRadialGradient(b.x, b.y, 4, b.x, b.y, 76 * pulse);
+            grd.addColorStop(0, 'rgba(255, 165, 65, 0.42)');
+            grd.addColorStop(1, 'rgba(255, 110, 25, 0)');
+            ctx.fillStyle = grd;
+            ctx.beginPath(); ctx.arc(b.x, b.y, 76 * pulse, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ff9838';
+            ctx.beginPath(); ctx.arc(b.x, b.y, 7 * pulse, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffe580';
+            ctx.beginPath(); ctx.arc(b.x, b.y - 1, 3.8 * pulse, 0, Math.PI * 2); ctx.fill();
+          }
+        });
+      }
+
+      function drawExitGate(ex) {
+        if (!ex) return;
+        const pulse = 0.65 + Math.sin(animTime * 4.5) * 0.35;
+        if (exitUnlocked) {
+          ctx.fillStyle = `rgba(75, 232, 126, ${0.18 + pulse * 0.16})`;
+          ctx.fillRect(ex.x, ex.y, ex.w, ex.h);
+          ctx.strokeStyle = '#4be87e'; ctx.lineWidth = 3;
+          ctx.strokeRect(ex.x, ex.y, ex.w, ex.h);
+          ctx.fillStyle = '#b8ffcf'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('▶ 前往废弃公路', ex.x + ex.w / 2 - 12, ex.y - 12);
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillText('[走入或按 E]', ex.x + ex.w / 2 - 12, ex.y + ex.h + 18);
+        } else {
+          ctx.fillStyle = 'rgba(180, 50, 42, 0.25)';
+          ctx.fillRect(ex.x, ex.y, 26, ex.h);
+          ctx.strokeStyle = '#e24a3e'; ctx.lineWidth = 3;
+          ctx.strokeRect(ex.x, ex.y, 26, ex.h);
+          ctx.fillStyle = '#ffd1cc'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(`路障 ${stageKills}/${STAGE_1_GOAL}`, ex.x - 10, ex.y - 10);
+        }
+      }
+
+      function drawMinimap() {
+        const mw = 148, mh = 98;
+        const mx = vw - mw - 12, my = vh - mh - 48;
+        if (vw < 540 || mode !== 'playing') return;
+        const sx = mw / WORLD_W, sy = mh / WORLD_H;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(16, 13, 10, 0.8)';
+        ctx.strokeStyle = 'rgba(212, 162, 102, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(mx, my, mw, mh);
+        ctx.strokeRect(mx, my, mw, mh);
+
+        const m = getMap(), s = m.safeHouse;
+        // Road silhouette
+        ctx.fillStyle = 'rgba(110, 96, 78, 0.45)';
+        ctx.fillRect(mx, my + (currentStage === 1 ? 580 : 530) * sy, mw, (currentStage === 1 ? 110 : 220) * sy);
+        if (currentStage === 1) ctx.fillRect(mx + 885 * sx, my, 110 * sx, mh);
+
+        // Safe house
+        ctx.fillStyle = 'rgba(126, 240, 140, 0.35)';
+        ctx.strokeStyle = '#7ef08c'; ctx.lineWidth = 1;
+        ctx.fillRect(mx + s.x * sx, my + s.y * sy, s.w * sx, s.h * sy);
+        ctx.strokeRect(mx + s.x * sx, my + s.y * sy, s.w * sx, s.h * sy);
+
+        // Loot
+        ctx.fillStyle = '#ffd447';
+        lootNodes.forEach(n => {
+          if (!n.taken) ctx.fillRect(mx + n.x * sx - 1.5, my + n.y * sy - 1.5, 3, 3);
+        });
+
+        // Exit gate
+        if (m.exit) {
+          ctx.fillStyle = exitUnlocked ? '#4be87e' : '#e24a3e';
+          ctx.fillRect(mx + m.exit.x * sx - 3, my + m.exit.y * sy, 6, m.exit.h * sy);
+        }
+
+        // Zombies
+        ctx.fillStyle = '#ff6b5f';
+        zombies.forEach(z => ctx.fillRect(mx + z.x * sx - 1.5, my + z.y * sy - 1.5, 3, 3));
+
+        // Player
+        if (player) {
+          ctx.fillStyle = '#fff';
+          ctx.beginPath(); ctx.arc(mx + player.x * sx, my + player.y * sy, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // ---------- Render ----------
+      function render() {
+        ctx.fillStyle = '#12100d';
+        ctx.fillRect(0, 0, vw, vh);
+
+        const m = getMap(), s = m.safeHouse;
+
+        ctx.save();
+        ctx.translate(Math.round(vw / 2 - cam.x), Math.round(vh / 2 - cam.y));
+
+        if (groundCanvas.width > 0) ctx.drawImage(groundCanvas, 0, 0);
+
+        // Well & Crates
+        if (m.well) drawWell(m.well);
+        m.crates.forEach(c => {
+          ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(c.x + 3, c.y + 4, c.w, c.h);
+          ctx.fillStyle = '#87623d'; ctx.fillRect(c.x, c.y, c.w, c.h);
+          ctx.strokeStyle = '#3b2917'; ctx.lineWidth = 2; ctx.strokeRect(c.x, c.y, c.w, c.h);
+          ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + c.w, c.y + c.h); ctx.stroke();
+        });
+
+        // Cars
+        m.cars.forEach(drawCar);
+
+        // Exit Gate
+        drawExitGate(m.exit);
+
+        // Safe House Walls (roofless)
+        const walls = getSafeHouseWalls();
+        walls.forEach(w => {
+          ctx.fillStyle = 'rgba(0,0,0,0.42)';
+          ctx.fillRect(w.x + 5, w.y + 6, w.w, w.h);
+          ctx.fillStyle = '#75685a';
+          ctx.fillRect(w.x, w.y, w.w, w.h);
+          ctx.strokeStyle = '#3b332b'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h);
+        });
+        if (s.dur > 0) {
+          ctx.fillStyle = '#9c6e3b';
+          ctx.fillRect(s.doorX, s.y + s.h - s.wall + 3, s.doorW, s.wall - 6);
+          ctx.strokeStyle = '#ffd49c'; ctx.lineWidth = 2;
+          ctx.strokeRect(s.doorX, s.y + s.h - s.wall + 3, s.doorW, s.wall - 6);
+        }
+
+        // Ruined Walls / Barriers
+        m.walls.forEach(w => {
+          ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fillRect(w.x + 4, w.y + 5, w.w, w.h);
+          ctx.fillStyle = currentStage === 1 ? '#5c554d' : '#6c6861';
+          ctx.fillRect(w.x, w.y, w.w, w.h);
+          ctx.strokeStyle = '#2d2925'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h);
+        });
+
+        // Campfire barrels
+        drawBarrels(m.barrels);
+
+        // Safe house lantern warm glow
+        const lPulse = 0.85 + Math.sin(animTime * 4) * 0.15;
+        const lg = ctx.createRadialGradient(s.x + 68, s.y + 46, 8, s.x + 68, s.y + 46, 130 * lPulse);
+        lg.addColorStop(0, 'rgba(255, 204, 118, 0.28)');
+        lg.addColorStop(1, 'rgba(255, 180, 90, 0)');
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(s.x + 68, s.y + 46, 130 * lPulse, 0, Math.PI * 2); ctx.fill();
+
+        // Supply Loot Nodes
+        lootNodes.forEach(n => {
+          if (n.taken) return;
+          const col = n.cat === 'food' ? '#f2b449' : n.cat === 'water' ? '#48b8ff' : n.cat === 'medicine' ? '#58d968' : n.cat === 'equipment' ? '#ffffff' : '#b8b0a6';
+          const bob = Math.sin(animTime * 3.5 + n.x) * 2;
+          ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(n.x - 10, n.y - 6, 24, 20);
+          ctx.fillStyle = col; ctx.fillRect(n.x - 12, n.y - 10 + bob, 24, 20);
+          ctx.strokeStyle = '#1f1a15'; ctx.lineWidth = 2; ctx.strokeRect(n.x - 12, n.y - 10 + bob, 24, 20);
+          if (player && dist(player.x, player.y, n.x, n.y) < 64) {
+            ctx.fillStyle = '#ffe5b0'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(`[E] ${n.name}`, n.x, n.y - 18 + bob);
+          }
+        });
+
+        // Zombies
+        zombies.forEach(z => {
+          ctx.fillStyle = 'rgba(0,0,0,0.42)';
+          ctx.beginPath(); ctx.ellipse(z.x, z.y + 13, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.save(); ctx.translate(z.x, z.y + Math.sin(z.bob) * 1.4); ctx.rotate(z.angle);
+          ctx.fillStyle = z.hitFlash > 0 ? '#fff' : '#5e7d52';
+          ctx.beginPath(); ctx.arc(0, 0, z.r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#24301f'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = '#6c8c5e';
+          ctx.fillRect(8, -11, 10, 5); ctx.fillRect(8, 6, 10, 5);
+          ctx.restore();
+          if (z.hp < z.maxHp) {
+            ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(z.x - 16, z.y - 24, 32, 4);
+            ctx.fillStyle = '#e24a3e'; ctx.fillRect(z.x - 16, z.y - 24, 32 * (z.hp / z.maxHp), 4);
+          }
+        });
+
+        // Player
+        if (player) {
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.beginPath(); ctx.ellipse(player.x, player.y + 14, 15, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.save(); ctx.translate(player.x, player.y + Math.sin(player.walkPhase) * 1.5); ctx.rotate(player.angle);
+          ctx.fillStyle = player.poisonTimer > 0 ? '#58d968' : (player.equipment && !player.equipment.broken ? '#e6e6e6' : '#c97842');
+          ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#1c1612'; ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.fillStyle = '#2c2724'; ctx.fillRect(6, -6, 6, 12);
+          ctx.fillStyle = '#9aa3ad'; ctx.fillRect(10, 5, 16, 4);
+          ctx.restore();
+        }
+
+        // Swaying Tree Canopies (soft depth overlay)
+        m.trees.forEach(tr => {
+          const swx = Math.sin(animTime * 1.4 + tr.x * 0.02) * 3;
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.beginPath(); ctx.arc(tr.x + 10, tr.y + 12, tr.r * 0.96, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = tr.col;
+          ctx.beginPath(); ctx.arc(tr.x + swx, tr.y, tr.r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = tr.leaf;
+          ctx.beginPath(); ctx.arc(tr.x - tr.r * 0.24 + swx, tr.y - tr.r * 0.22, tr.r * 0.62, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Ambient drifting dust/ash
+        ambientDust.forEach(p => {
+          ctx.fillStyle = `rgba(232, 212, 182, ${p.alpha})`;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Swing arcs
+        swingArcs.forEach(a => {
+          ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(a.angle);
+          ctx.globalAlpha = Math.max(0, a.life / a.maxLife);
+          ctx.strokeStyle = '#ffdfb0'; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.arc(6, 0, 48, -0.95, 0.95); ctx.stroke();
+          ctx.restore();
+        });
+
+        // Floating combat text
+        floats.forEach(f => {
+          ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+          ctx.fillStyle = f.color; ctx.font = `bold ${f.size}px sans-serif`; ctx.textAlign = 'center';
+          ctx.fillText(f.text, f.x, f.y);
+        });
+        ctx.globalAlpha = 1;
+        ctx.restore();
+
+        // Daylight progression tint
+        const progress = 1 - dayRemaining / DAY_DURATION;
+        if (progress > 0.6) {
+          const duskAlpha = ((progress - 0.6) / 0.4) * 0.28;
+          ctx.fillStyle = `rgba(38, 18, 12, ${duskAlpha})`;
+          ctx.fillRect(0, 0, vw, vh);
+        }
+
+        // Off-screen beacon arrow when Exit Gate is unlocked
+        if (mode === 'playing' && currentStage === 1 && exitUnlocked && m.exit) {
+          const sx = m.exit.x + m.exit.w / 2 - (cam.x - vw / 2);
+          const sy = m.exit.y + m.exit.h / 2 - (cam.y - vh / 2);
+          if (sx > vw - 20 || sx < 20 || sy < 20 || sy > vh - 20) {
+            const ang = Math.atan2(sy - vh / 2, sx - vw / 2);
+            const ax = clamp(sx, 48, vw - 48);
+            const ay = clamp(sy, 110, vh - 90);
+            ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+            ctx.fillStyle = '#4be87e'; ctx.strokeStyle = '#102616'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -11); ctx.lineTo(-6, 0); ctx.lineTo(-10, 11); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        drawMinimap();
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        update(dt);
+        render();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      window.onload = () => {
+        buildMapGround(1);
+        initDust();
+        resize();
+        lastTime = performance.now();
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
